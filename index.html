@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>DJ Requests with Approval</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 0;
+      display: flex;
+      min-height: 100vh;
+      background: linear-gradient(135deg, #1e1e2f, #111);
+      color: #fff;
+    }
+    .sidebar {
+      width: 300px;
+      background: #27293d;
+      padding: 20px;
+      overflow-y: auto;
+      border-right: 2px solid #444;
+    }
+    .main {
+      flex: 1;
+      padding: 20px;
+    }
+    h1, h2, h3 {
+      text-align: center;
+      color: #ff4081;
+    }
+    .section {
+      background: #1f1f2e;
+      padding: 20px;
+      border-radius: 10px;
+      margin-bottom: 20px;
+    }
+    input[type=text], input[type=url], input[type=password] {
+      width: 100%;
+      padding: 10px;
+      margin: 8px 0;
+      font-size: 16px;
+      border-radius: 4px;
+      border: none;
+      background: #333;
+      color: #fff;
+    }
+    button {
+      padding: 10px 20px;
+      font-size: 16px;
+      cursor: pointer;
+      border-radius: 4px;
+      border: none;
+      background: #ff4081;
+      color: white;
+      margin: 10px 5px 0 0;
+      transition: background 0.3s;
+    }
+    button:hover {
+      background: #e73370;
+    }
+    ul {
+      list-style-type: none;
+      padding-left: 0;
+    }
+    li {
+      background: #2c2c3e;
+      margin-bottom: 12px;
+      padding: 10px;
+      border-radius: 8px;
+      position: relative;
+    }
+    .request-info {
+      margin-bottom: 10px;
+    }
+    .request-link {
+      color: #66c2ff;
+      text-decoration: none;
+      word-break: break-word;
+      margin-left: 8px;
+      vertical-align: middle;
+      display: inline-block;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      overflow: hidden;
+    }
+    .request-link img {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      display: block;
+    }
+    .status-msg {
+      margin-top: 10px;
+      font-weight: bold;
+    }
+    .thumb {
+      max-width: 100%;
+      border-radius: 6px;
+      margin-top: 8px;
+    }
+    #adminLoginSection, #dashboardSection {
+      display: none;
+    }
+    #qrcode {
+      text-align: center;
+      margin-top: 20px;
+    }
+    .circle-icon {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background-color: #ff4081;
+      display: inline-flex;
+      justify-content: center;
+      align-items: center;
+      color: white;
+      font-weight: bold;
+      font-size: 16px;
+      cursor: pointer;
+      user-select: none;
+      margin-left: 5px;
+      transition: background 0.3s;
+    }
+    .circle-icon:hover {
+      background-color: #e73370;
+    }
+    .delete-btn {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      background: #ff4081;
+      border: none;
+      border-radius: 50%;
+      width: 28px;
+      height: 28px;
+      color: white;
+      font-weight: bold;
+      font-size: 20px;
+      cursor: pointer;
+      line-height: 24px;
+      text-align: center;
+      padding: 0;
+      user-select: none;
+      transition: background 0.3s;
+    }
+    .delete-btn:hover {
+      background: #e73370;
+    }
+  </style>
+</head>
+<body>
+
+<div class="sidebar">
+  <h3>Approved Songs</h3>
+  <ul id="approvedRequestsList"></ul>
+
+  <h3>Denied Songs</h3>
+  <ul id="deniedRequestsList"></ul>
+</div>
+
+<div class="main">
+  <h1>DJ Song Requests</h1>
+
+  <div class="section" id="requesterSection">
+    <h2>Request a Song</h2>
+    <input type="text" id="nameInput" placeholder="Your Name" />
+    <input type="text" id="songInput" placeholder="Song Title" />
+    <input type="url" id="linkInput" placeholder="Optional: Song Link (YouTube, Spotify...)" />
+    <button onclick="submitRequest()">Send Request</button>
+    <p id="requestStatus" class="status-msg"></p>
+    <button onclick="toggleQRCode()">Show QR Code</button>
+
+    <div id="qrcode" style="display:none;"></div>
+    <button onclick="showAdminLogin()" style="margin-top: 20px;">Admin Login</button>
+  </div>
+
+  <div class="section" id="adminLoginSection">
+    <h2>Admin Login</h2>
+    <input type="text" id="adminUser" placeholder="Username" />
+    <input type="password" id="adminPassword" placeholder="Password" />
+    <button onclick="authenticateAdmin()">Login</button>
+    <p id="adminStatus" class="status-msg"></p>
+  </div>
+
+  <div class="section" id="dashboardSection">
+    <h2>Admin Panel</h2>
+    <h3>Pending Requests</h3>
+    <ul id="pendingRequestsList"></ul>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-database-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyBDC1k-aAGxU12MDM0WRFTm1L-aHJLENtE",
+  authDomain: "music-requests-33cd0.firebaseapp.com",
+  databaseURL: "https://music-requests-33cd0-default-rtdb.firebaseio.com",
+  projectId: "music-requests-33cd0",
+  storageBucket: "music-requests-33cd0.appspot.com",
+  messagingSenderId: "72020655741",
+  appId: "1:72020655741:web:07b406187d7c469abebb14",
+  measurementId: "G-XZ1JCVNL7X"
+};
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+let isAdmin = false;
+let latestPendingSnapshot = null;
+let qrVisible = false;
+const qrcode = new QRCode(document.getElementById("qrcode"), {
+  text: window.location.href,
+  width: 128,
+  height: 128,
+  colorDark : "#ffffff",
+  colorLight : "#1e1e2f",
+  correctLevel : QRCode.CorrectLevel.H
+});
+
+function toggleQRCode() {
+  qrVisible = !qrVisible;
+  const qrDiv = document.getElementById("qrcode");
+  const btn = document.querySelector('#requesterSection button:nth-of-type(2)');
+  if (qrVisible) {
+    qrDiv.style.display = 'block';
+    btn.textContent = 'Hide QR Code';
+  } else {
+    qrDiv.style.display = 'none';
+    btn.textContent = 'Show QR Code';
+  }
+}
+
+function showAdminLogin() {
+  document.getElementById('adminLoginSection').style.display = 'block';
+}
+
+function authenticateAdmin() {
+  const user = document.getElementById('adminUser').value;
+  const pass = document.getElementById('adminPassword').value;
+  if (user === 'Alfie' && pass === 'djpass') {
+    isAdmin = true;
+    document.getElementById('adminStatus').style.color = 'lightgreen';
+    document.getElementById('adminStatus').textContent = 'Admin mode enabled';
+    document.getElementById('dashboardSection').style.display = 'block';
+    renderPendingRequests(latestPendingSnapshot);
+  } else {
+    document.getElementById('adminStatus').style.color = 'red';
+    document.getElementById('adminStatus').textContent = 'Invalid login credentials';
+  }
+}
+
+function submitRequest() {
+  const name = document.getElementById('nameInput').value.trim();
+  const song = document.getElementById('songInput').value.trim();
+  const link = document.getElementById('linkInput').value.trim();
+  const status = document.getElementById('requestStatus');
+
+  if (!name || !song) {
+    status.style.color = 'red';
+    status.textContent = 'Please enter your name and song title.';
+    return;
+  }
+
+  const newRef = db.ref('requests').push();
+  newRef.set({ name, song, link: link || null, timestamp: Date.now() })
+    .then(() => {
+      status.style.color = 'lightgreen';
+      status.textContent = 'Request submitted!';
+      document.getElementById('nameInput').value = '';
+      document.getElementById('songInput').value = '';
+      document.getElementById('linkInput').value = '';
+    })
+    .catch(err => {
+      status.style.color = 'red';
+      status.textContent = 'Submission failed.';
+      console.error(err);
+    });
+}
+
+function createIcon(url) {
+  if (!url) return '';
+  let iconUrl = '';
+  if (url.includes('youtube.com') || url.includes('youtu.be')) {
+    iconUrl = 'https://upload.wikimedia.org/wikipedia/commons/b/b8/YouTube_Logo_2017.svg';
+  } else if (url.includes('spotify.com')) {
+    iconUrl = 'https://upload.wikimedia.org/wikipedia/commons/8/84/Spotify_icon.svg';
+  }
+  if (!iconUrl) return '';
+  return `<img src="${iconUrl}" alt="icon" />`;
+}
+
+function renderPendingRequests(snapshot) {
+  latestPendingSnapshot = snapshot;
+  const list = document.getElementById('pendingRequestsList');
+  list.innerHTML = '';
+  if (!snapshot || !snapshot.exists()) {
+    list.innerHTML = '<li>No pending requests.</li>';
+    return;
+  }
+  snapshot.forEach(child => {
+    const key = child.key;
+    const data = child.val();
+    const li = document.createElement('li');
+    const info = document.createElement('div');
+    info.className = 'request-info';
+
+    // YouTube thumbnail
+    let thumbHTML = '';
+    if (data.link && data.link.includes('youtube.com/watch?v=')) {
+      const videoId = new URL(data.link).searchParams.get('v');
+      if (videoId) thumbHTML = `<img src="https://img.youtube.com/vi/${videoId}/0.jpg" class="thumb">`;
+    }
+
+    const iconHTML = createIcon(data.link);
+
+    info.innerHTML = `<strong>${data.song}</strong><br><em>${data.name}</em><br><a class="request-link" href="${data.link}" target="_blank">${iconHTML}</a>${thumbHTML}`;
+    li.appendChild(info);
+
+    if (isAdmin) {
+      const approve = document.createElement('button');
+      approve.textContent = 'Approve';
+      approve.onclick = () => approveRequest(key, data);
+
+      const deny = document.createElement('button');
+      deny.textContent = 'Deny';
+      deny.onclick = () => denyRequest(key, data);
+
+      li.appendChild(approve);
+      li.appendChild(deny);
+    }
+    list.appendChild(li);
+  });
+}
+
+function renderApprovedRequests(snapshot) {
+  const list = document.getElementById('approvedRequestsList');
+  list.innerHTML = '';
+  if (!snapshot || !snapshot.exists()) {
+    list.innerHTML = '<li>No approved requests yet.</li>';
+    return;
+  }
+  snapshot.forEach(child => {
+    const key = child.key;
+    const data = child.val();
+    const li = document.createElement('li');
+    const time = new Date(data.timestamp).toLocaleTimeString();
+
+    const iconHTML = createIcon(data.link);
+    let thumbHTML = '';
+    if (data.link && data.link.includes('youtube.com/watch?v=')) {
+      const videoId = new URL(data.link).searchParams.get('v');
+      if (videoId) thumbHTML = `<img src="https://img.youtube.com/vi/${videoId}/0.jpg" class="thumb">`;
+    }
+
+    li.innerHTML = `<strong>${data.song}</strong><br><em>${data.name}</em> <small>(${time})</small> <a class="request-link" href="${data.link}" target="_blank">${iconHTML}</a>${thumbHTML}`;
+
+    if (isAdmin) {
+      const delBtn = document.createElement('button');
+      delBtn.className = 'delete-btn';
+      delBtn.title = 'Delete';
+      delBtn.textContent = '×';
+      delBtn.onclick = () => deleteApproved(key);
+      li.appendChild(delBtn);
+    }
+
+    list.appendChild(li);
+  });
+}
+
+function renderDeniedRequests(snapshot) {
+  const list = document.getElementById('deniedRequestsList');
+  list.innerHTML = '';
+  if (!snapshot || !snapshot.exists()) {
+    list.innerHTML = '<li>No denied requests.</li>';
+    return;
+  }
+  snapshot.forEach(child => {
+    const key = child.key;
+    const data = child.val();
+    const li = document.createElement('li');
+    const time = new Date(data.timestamp).toLocaleTimeString();
+
+    const iconHTML = createIcon(data.link);
+    let thumbHTML = '';
+    if (data.link && data.link.includes('youtube.com/watch?v=')) {
+      const videoId = new URL(data.link).searchParams.get('v');
+      if (videoId) thumbHTML = `<img src="https://img.youtube.com/vi/${videoId}/0.jpg" class="thumb">`;
+    }
+
+    li.innerHTML = `<strong>${data.song}</strong><br><em>${data.name}</em> <small>(${time})</small> <a class="request-link" href="${data.link}" target="_blank">${iconHTML}</a>${thumbHTML}`;
+
+    if (isAdmin) {
+      const delBtn = document.createElement('button');
+      delBtn.className = 'delete-btn';
+      delBtn.title = 'Delete';
+      delBtn.textContent = '×';
+      delBtn.onclick = () => deleteDenied(key);
+      li.appendChild(delBtn);
+    }
+
+    list.appendChild(li);
+  });
+}
+
+function approveRequest(key, data) {
+  db.ref('approvedRequests').push(data)
+    .then(() => db.ref('requests/' + key).remove())
+    .catch(console.error);
+}
+
+function denyRequest(key, data) {
+  db.ref('deniedRequests').push(data)
+    .then(() => db.ref('requests/' + key).remove())
+    .catch(console.error);
+}
+
+function deleteApproved(key) {
+  if (confirm('Delete this approved request?')) {
+    db.ref('approvedRequests/' + key).remove();
+  }
+}
+
+function deleteDenied(key) {
+  if (confirm('Delete this denied request?')) {
+    db.ref('deniedRequests/' + key).remove();
+  }
+}
+
+function listenForRequests() {
+  db.ref('requests').on('value', snapshot => {
+    renderPendingRequests(snapshot);
+  });
+  db.ref('approvedRequests').on('value', snapshot => {
+    renderApprovedRequests(snapshot);
+  });
+  db.ref('deniedRequests').on('value', snapshot => {
+    renderDeniedRequests(snapshot);
+  });
+}
+
+listenForRequests();
+</script>
+
+</body>
+</html>
+
